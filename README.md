@@ -17,6 +17,7 @@ needs a phase, a light, who has the next move, and quick notes.
   portal: sending load image documents such as BOLs, PODs and invoice PDFs to the customer's
   portal). Each set is Not started (grey), Started (amber) or Finished (green). Click a chip on a
   card to move it along.
+- **Owner** on every card and list row, with an owner filter (you're listed first).
 - **Waiting on**: IEL, BitFreighter, Partner, Dev team or Nobody.
 - **Quick notes.** The note button on every card and row opens a small box: type an update,
   press Ctrl+Enter, and you're done without opening the item.

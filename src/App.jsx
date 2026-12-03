@@ -17,6 +17,7 @@ const readView = () => {
 
 // A link like #WKS-100107 (or #WKS-100107/Documents) opens that item.
 const readHash = () => {
+  if (typeof window === 'undefined') return {};
   const [ref, tab] = decodeURIComponent(window.location.hash.slice(1)).split('/');
   return { ref, tab };
 };
@@ -37,6 +38,7 @@ export default function App() {
   const [type, setType] = useState('all');
   const [light, setLight] = useState('all');
   const [waiting, setWaiting] = useState('all');
+  const [owner, setOwner] = useState('all');
   const [only3pp, setOnly3pp] = useState(false);
 
   const setView = (v) => {
@@ -55,10 +57,18 @@ export default function App() {
         (type === 'all' || it.type === type) &&
         (light === 'all' || it.light === light) &&
         (waiting === 'all' || it.waitingOn === waiting) &&
+        (owner === 'all' || (it.owner || 'Unassigned') === owner) &&
         (!only3pp || it.sets.some((s) => s.id === '3pp')) &&
-        (!needle || [it.name, it.partner, it.atlasRef, it.devRefs, it.nextStep].join(' ').toLowerCase().includes(needle))
+        (!needle || [it.name, it.partner, it.owner, it.atlasRef, it.devRefs, it.nextStep].join(' ').toLowerCase().includes(needle))
     );
-  }, [state.items, q, type, light, waiting, only3pp]);
+  }, [state.items, q, type, light, waiting, owner, only3pp]);
+
+  // Everyone who owns something, with you first.
+  const owners = useMemo(() => {
+    const names = [...new Set(state.items.map((it) => it.owner || 'Unassigned'))].sort((a, b) => a.localeCompare(b));
+    const me = state.me || 'Me';
+    return names.includes(me) ? [me, ...names.filter((n) => n !== me)] : names;
+  }, [state.items, state.me]);
 
   const totals = useMemo(() => {
     const t = { green: 0, yellow: 0, red: 0 };
@@ -67,7 +77,7 @@ export default function App() {
   }, [state.items]);
 
   const open = state.items.find((it) => it.id === openId);
-  const filtered = type !== 'all' || light !== 'all' || waiting !== 'all' || only3pp || q;
+  const filtered = type !== 'all' || light !== 'all' || waiting !== 'all' || owner !== 'all' || only3pp || q;
 
   return (
     <div className="app">
@@ -114,6 +124,14 @@ export default function App() {
             </option>
           ))}
         </select>
+        <select value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Owner">
+          <option value="all">All owners</option>
+          {owners.map((o) => (
+            <option key={o} value={o}>
+              {o === (state.me || 'Me') ? `${o} (you)` : o}
+            </option>
+          ))}
+        </select>
         <select value={waiting} onChange={(e) => setWaiting(e.target.value)} aria-label="Waiting on">
           <option value="all">Waiting on anyone</option>
           {WAITING_ON.map((w) => (
@@ -134,6 +152,7 @@ export default function App() {
               setType('all');
               setLight('all');
               setWaiting('all');
+              setOwner('all');
               setOnly3pp(false);
             }}
           >
