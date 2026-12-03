@@ -3,7 +3,7 @@ import { LightPill, TypeTag, SetChips, PhaseTrack, QuickNote, Owner } from './bi
 import { ago, lastNote } from '../lib/model.js';
 
 // One column per phase. Drag a card to another column to change its phase.
-export default function Board({ phases, items, dispatch, onOpen }) {
+export default function Board({ phases, items, dispatch, onOpen, owner, onOwner }) {
   const [over, setOver] = useState(null);
   const [dragId, setDragId] = useState(null);
 
@@ -40,6 +40,8 @@ export default function Board({ phases, items, dispatch, onOpen }) {
                   key={it.id}
                   item={it}
                   phases={phases}
+                  owner={owner}
+                  onOwner={onOwner}
                   dispatch={dispatch}
                   onOpen={onOpen}
                   dragging={dragId === it.id}
@@ -63,7 +65,7 @@ export default function Board({ phases, items, dispatch, onOpen }) {
   );
 }
 
-function Card({ item, phases, dispatch, onOpen, dragging, onDragStart, onDragEnd }) {
+function Card({ item, phases, owner, onOwner, dispatch, onOpen, dragging, onDragStart, onDragEnd }) {
   const last = lastNote(item);
   return (
     <article
@@ -88,7 +90,7 @@ function Card({ item, phases, dispatch, onOpen, dragging, onDragStart, onDragEnd
       {item.nextStep && <div className="card-next">{item.nextStep}</div>}
       {item.waitingOn !== 'Nobody' && <div className="waiting">Waiting on {item.waitingOn}</div>}
       <div className="card-foot">
-        <Owner name={item.owner} />
+        <Owner name={item.owner} onFilter={onOwner} active={owner === (item.owner || 'Unassigned')} />
         <span className="spacer" />
         {last && <span className="faint" title={last.text}>Note {ago(last.at)}</span>}
       </div>

@@ -180,6 +180,10 @@ button.chip:hover { box-shadow: 0 0 0 2px var(--primary-soft), 0 0 0 3px var(--p
 .card-foot .faint { white-space: nowrap; }
 .waiting { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .owner { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--text-dim); }
+.owner-btn { padding: 2px 8px 2px 2px; margin-left: -2px; border-radius: 999px; transition: background 0.15s; }
+.owner-btn:hover { background: var(--primary-soft); color: var(--primary); }
+.owner-btn.on { background: var(--primary); color: var(--on-primary); }
+.owner-btn.on .avatar { background: var(--surface); }
 .owner-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .avatar { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--primary-soft); color: var(--primary); font-size: 10px; font-weight: 700; flex: none; }
 .waiting { font-weight: 600; color: var(--text-dim); }
@@ -338,6 +342,7 @@ button.chip:hover { box-shadow: 0 0 0 2px var(--primary-soft), 0 0 0 3px var(--p
 .modal-head h2 { font-size: 17px; }
 .form { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px 20px; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.form-row.three { grid-template-columns: 1fr 1fr 1fr; }
 .label { display: block; font-size: 12px; color: var(--text-dim); font-weight: 600; margin-bottom: 6px; }
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
 .scope-toggles { display: flex; flex-wrap: wrap; gap: 6px; }

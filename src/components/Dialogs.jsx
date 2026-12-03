@@ -17,8 +17,8 @@ function Modal({ title, onClose, children }) {
   );
 }
 
-export function NewItemDialog({ phases, me, onAdd, onClose }) {
-  const [f, setF] = useState({ name: '', partner: '', type: 'workstream', phase: phases[0]?.id, scope: [], atlasRef: '', waitingOn: 'Nobody', nextStep: '' });
+export function NewItemDialog({ phases, me, owners = [], onAdd, onClose }) {
+  const [f, setF] = useState({ name: '', partner: '', type: 'workstream', phase: phases[0]?.id, scope: [], atlasRef: '', waitingOn: 'Nobody', nextStep: '', owner: me || 'Me' });
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const toggle = (id) => set({ scope: f.scope.includes(id) ? f.scope.filter((s) => s !== id) : [...f.scope, id] });
 
@@ -29,7 +29,7 @@ export function NewItemDialog({ phases, me, onAdd, onClose }) {
     onAdd({
       ...rest,
       name: f.name.trim(),
-      owner: me,
+      owner: f.owner.trim() || me,
       light: 'green',
       devRefs: '',
       goLive: '',
@@ -64,10 +64,19 @@ export function NewItemDialog({ phases, me, onAdd, onClose }) {
             <input value={f.atlasRef} onChange={(e) => set({ atlasRef: e.target.value.toUpperCase() })} placeholder={`${TYPES[f.type].prefix}-000000`} />
           </label>
         </div>
-        <div className="form-row">
+        <div className="form-row three">
           <label>
             <span>Partner</span>
             <input value={f.partner} onChange={(e) => set({ partner: e.target.value })} />
+          </label>
+          <label>
+            <span>Owner</span>
+            <input list="owner-options" value={f.owner} onChange={(e) => set({ owner: e.target.value })} />
+            <datalist id="owner-options">
+              {owners.map((o) => (
+                <option key={o} value={o} />
+              ))}
+            </datalist>
           </label>
           <label>
             <span>Phase</span>

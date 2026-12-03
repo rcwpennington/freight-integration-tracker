@@ -39,6 +39,7 @@ export default function App() {
   const [light, setLight] = useState('all');
   const [waiting, setWaiting] = useState('all');
   const [owner, setOwner] = useState('all');
+  const toggleOwner = (name) => setOwner((cur) => (cur === name ? 'all' : name));
   const [only3pp, setOnly3pp] = useState(false);
 
   const setView = (v) => {
@@ -167,14 +168,14 @@ export default function App() {
 
       <main className="main">
         {view === 'board' ? (
-          <Board phases={state.phases} items={items} dispatch={dispatch} onOpen={setOpenId} />
+          <Board phases={state.phases} items={items} dispatch={dispatch} onOpen={setOpenId} owner={owner} onOwner={toggleOwner} />
         ) : (
-          <ListView phases={state.phases} items={items} dispatch={dispatch} onOpen={setOpenId} />
+          <ListView phases={state.phases} items={items} dispatch={dispatch} onOpen={setOpenId} owner={owner} onOwner={toggleOwner} />
         )}
       </main>
 
       {open && <ItemPanel key={open.id} item={open} phases={state.phases} dispatch={dispatch} onClose={() => setOpenId(null)} initialTab={open.id === findByRef(state.items, link.ref)?.id && link.tab ? link.tab : 'Overview'} />}
-      {dialog === 'new' && <NewItemDialog phases={state.phases} me={state.me} onAdd={(item) => dispatch({ type: 'add', item })} onClose={() => setDialog(null)} />}
+      {dialog === 'new' && <NewItemDialog phases={state.phases} me={state.me} owners={owners} onAdd={(item) => dispatch({ type: 'add', item })} onClose={() => setDialog(null)} />}
       {dialog === 'settings' && <SettingsDialog state={state} dispatch={dispatch} onClose={() => setDialog(null)} onReset={() => dispatch({ type: 'replace', state: resetState() })} />}
     </div>
   );

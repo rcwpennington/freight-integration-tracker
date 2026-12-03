@@ -12,7 +12,7 @@ const SORTS = {
 const lastAt = (it) => it.activity[it.activity.length - 1]?.at;
 
 // Every item in one table. Phase and light change right in the row.
-export default function ListView({ phases, items, dispatch, onOpen }) {
+export default function ListView({ phases, items, dispatch, onOpen, owner, onOwner }) {
   const [sort, setSort] = useState('phase');
   const rows = [...items].sort(SORTS[sort](phases));
 
@@ -66,7 +66,7 @@ export default function ListView({ phases, items, dispatch, onOpen }) {
                   </select>
                 </td>
                 <td>
-                  <Owner name={it.owner} />
+                  <Owner name={it.owner} onFilter={onOwner} active={owner === (it.owner || 'Unassigned')} />
                 </td>
                 <td>
                   <SetChips sets={it.sets} onCycle={(setId, status) => dispatch({ type: 'setStatus', id: it.id, setId, status })} />
