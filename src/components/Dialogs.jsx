@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { TYPES, TYPE_IDS, SCOPE, WAITING_ON, THREE_PP_TEMPLATE, uid } from '../lib/model.js';
+import { TYPES, TYPE_IDS, SETS, WAITING_ON, DOC_TEMPLATE, THREE_PP_TEMPLATE, uid } from '../lib/model.js';
 
 function Modal({ title, onClose, children }) {
   return (
@@ -25,14 +25,18 @@ export function NewItemDialog({ phases, me, onAdd, onClose }) {
   const submit = (e) => {
     e.preventDefault();
     if (!f.name.trim()) return;
+    const { scope, ...rest } = f;
     onAdd({
-      ...f,
+      ...rest,
       name: f.name.trim(),
       owner: me,
       light: 'green',
       devRefs: '',
       goLive: '',
-      threePP: f.scope.includes('3pp') ? THREE_PP_TEMPLATE() : null,
+      sets: SETS.filter((s) => scope.includes(s.id)).map((s) => ({ id: s.id, status: 'Not started' })),
+      threePP: scope.includes('3pp') ? THREE_PP_TEMPLATE() : null,
+      documents: f.type === 'incident' ? [] : DOC_TEMPLATE.map((name) => ({ id: uid('d'), name, status: 'Needed', link: '' })),
+      contacts: [],
     });
     onClose();
   };
@@ -77,9 +81,9 @@ export function NewItemDialog({ phases, me, onAdd, onClose }) {
           </label>
         </div>
         <div>
-          <span className="label">Scope</span>
+          <span className="label">Transaction sets in scope</span>
           <div className="scope-toggles">
-            {SCOPE.map((s) => (
+            {SETS.map((s) => (
               <button key={s.id} type="button" className={`scope-btn ${f.scope.includes(s.id) ? 'on' : ''} ${s.id === '3pp' ? 'is-3pp' : ''}`} onClick={() => toggle(s.id)} title={s.title} aria-pressed={f.scope.includes(s.id)}>
                 {s.label}
               </button>

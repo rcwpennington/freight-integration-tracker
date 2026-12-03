@@ -1,21 +1,31 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { LIGHTS, LIGHT_IDS, TYPES, SCOPE, scopeLabel, ago, lastNote } from '../lib/model.js';
+import { LIGHTS, LIGHT_IDS, TYPES, setInfo, sortSets, nextSetStatus, setStatusClass, ago, lastNote } from '../lib/model.js';
 
 export function Light({ value, size = 10 }) {
   return <span className={`light light-${value}`} style={{ width: size, height: size }} title={LIGHTS[value]?.label} aria-label={LIGHTS[value]?.label} />;
 }
 
-// Three clickable lights. Used in the detail panel and the list.
-export function LightPicker({ value, onChange }) {
+// The light as a labelled pill (On track / At risk / Escalate).
+export function LightPill({ value }) {
   return (
-    <span className="light-picker" role="radiogroup" aria-label="Status light">
+    <span className={`light-pill lp-${value}`}>
+      <Light value={value} size={8} />
+      {LIGHTS[value]?.label}
+    </span>
+  );
+}
+
+// Three clickable lights. withLabels shows the words next to them.
+export function LightPicker({ value, onChange, withLabels = false }) {
+  return (
+    <span className={`light-picker ${withLabels ? 'labelled' : ''}`} role="radiogroup" aria-label="Status light">
       {LIGHT_IDS.map((l) => (
         <button
           key={l}
           type="button"
           role="radio"
           aria-checked={value === l}
-          className={`light-btn ${value === l ? 'on' : ''}`}
+          className={`light-btn ${value === l ? 'on' : ''} lb-${l}`}
           title={LIGHTS[l].label}
           onClick={(e) => {
             e.stopPropagation();
@@ -23,6 +33,7 @@ export function LightPicker({ value, onChange }) {
           }}
         >
           <Light value={l} size={12} />
+          {withLabels && <span>{LIGHTS[l].label}</span>}
         </button>
       ))}
     </span>
@@ -33,16 +44,63 @@ export function TypeTag({ type }) {
   return <span className={`type-tag type-${type}`}>{TYPES[type]?.label ?? type}</span>;
 }
 
-export function ScopeChips({ scope }) {
-  if (!scope?.length) return null;
-  const ordered = SCOPE.map((s) => s.id).filter((id) => scope.includes(id));
+// Where an item is across all phases: a row of small segments, the current one
+// highlighted. Shown on every card.
+export function PhaseTrack({ phases, current }) {
+  const idx = phases.findIndex((p) => p.id === current);
+  return (
+    <div className="ptrack" aria-label={`Phase ${idx + 1} of ${phases.length}: ${phases[idx]?.name}`}>
+      <div className="ptrack-bar">
+        {phases.map((p, i) => (
+          <span key={p.id} className={`ptrack-seg ${i < idx ? 'past' : ''} ${i === idx ? 'current' : ''}`} title={p.name} />
+        ))}
+      </div>
+      <div className="ptrack-label">
+        <span>{phases[idx]?.name}</span>
+        <span className="faint">
+          {idx + 1}/{phases.length}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+const STATUS_MARK = { 'Not started': '', Started: '◐', Finished: '✓' };
+
+// One chip per transaction set, coloured by status. With onCycle, clicking a
+// chip moves it to the next status (Not started → Started → Finished).
+export function SetChips({ sets, onCycle }) {
+  if (!sets?.length) return null;
   return (
     <span className="chips">
-      {ordered.map((id) => (
-        <span key={id} className={`chip ${id === '3pp' ? 'chip-3pp' : ''}`} title={SCOPE.find((s) => s.id === id)?.title}>
-          {scopeLabel(id)}
-        </span>
-      ))}
+      {sortSets(sets).map((s) => {
+        const info = setInfo(s.id);
+        const label = (
+          <>
+            {STATUS_MARK[s.status] && <span className="mark">{STATUS_MARK[s.status]}</span>}
+            {info.label}
+          </>
+        );
+        const title = `${info.label} ${info.title}: ${s.status}`;
+        return onCycle ? (
+          <button
+            key={s.id}
+            type="button"
+            className={`chip ${setStatusClass(s.status)} ${s.id === '3pp' ? 'is-3pp' : ''}`}
+            title={`${title}. Click for ${nextSetStatus(s.status)}.`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onCycle(s.id, nextSetStatus(s.status));
+            }}
+          >
+            {label}
+          </button>
+        ) : (
+          <span key={s.id} className={`chip ${setStatusClass(s.status)} ${s.id === '3pp' ? 'is-3pp' : ''}`} title={title}>
+            {label}
+          </span>
+        );
+      })}
     </span>
   );
 }
@@ -56,8 +114,7 @@ export function NoteIcon() {
   );
 }
 
-// The note button on every card and row. Opens a small box to type a note
-// without opening the item.
+// The note button on every card and row: type a note without opening the item.
 export function QuickNote({ item, onSave }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');

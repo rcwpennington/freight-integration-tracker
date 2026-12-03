@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Light, TypeTag, ScopeChips, QuickNote } from './bits.jsx';
+import { LightPill, TypeTag, SetChips, PhaseTrack, QuickNote } from './bits.jsx';
 import { ago, lastNote } from '../lib/model.js';
 
 // One column per phase. Drag a card to another column to change its phase.
@@ -32,13 +32,14 @@ export default function Board({ phases, items, dispatch, onOpen }) {
             <header className="column-head">
               <span className="column-name">{p.name}</span>
               <span className="count">{inPhase.length}</span>
-              {reds > 0 && <span className="red-count" title={`${reds} blocked`}>{reds} blocked</span>}
+              {reds > 0 && <span className="red-count" title={`${reds} to escalate`}>● {reds}</span>}
             </header>
             <div className="cards">
               {inPhase.map((it) => (
                 <Card
                   key={it.id}
                   item={it}
+                  phases={phases}
                   dispatch={dispatch}
                   onOpen={onOpen}
                   dragging={dragId === it.id}
@@ -62,7 +63,7 @@ export default function Board({ phases, items, dispatch, onOpen }) {
   );
 }
 
-function Card({ item, dispatch, onOpen, dragging, onDragStart, onDragEnd }) {
+function Card({ item, phases, dispatch, onOpen, dragging, onDragStart, onDragEnd }) {
   const last = lastNote(item);
   return (
     <article
@@ -72,17 +73,18 @@ function Card({ item, dispatch, onOpen, dragging, onDragStart, onDragEnd }) {
       onDragEnd={onDragEnd}
       onClick={() => onOpen(item.id)}
       tabIndex={0}
-      onKeyDown={(e) => e.key === 'Enter' && onOpen(item.id)}
+      onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen(item.id)}
     >
       <div className="card-top">
-        <Light value={item.light} />
+        <LightPill value={item.light} />
         <TypeTag type={item.type} />
-        {item.atlasRef && <span className="ref">{item.atlasRef}</span>}
         <span className="spacer" />
         <QuickNote item={item} onSave={(text) => dispatch({ type: 'note', id: item.id, text })} />
       </div>
       <div className="card-name">{item.name}</div>
-      <ScopeChips scope={item.scope} />
+      {item.atlasRef && <div className="ref">{item.atlasRef}</div>}
+      <PhaseTrack phases={phases} current={item.phase} />
+      <SetChips sets={item.sets} onCycle={(setId, status) => dispatch({ type: 'setStatus', id: item.id, setId, status })} />
       {item.nextStep && <div className="card-next">{item.nextStep}</div>}
       <div className="card-foot">
         {item.waitingOn !== 'Nobody' && <span className="waiting">Waiting on {item.waitingOn}</span>}
