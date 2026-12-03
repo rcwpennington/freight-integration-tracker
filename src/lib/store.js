@@ -1,108 +1,77 @@
-import { useCallback, useEffect, useState } from 'react';
-import { documentTemplate, milestoneTemplate, today } from './model.js';
-import { sampleProjects, uid } from './seed.js';
+// All data lives in this browser (localStorage). Export / Import moves it as JSON.
+import { useEffect, useReducer } from 'react';
+import { seedState } from './seed.js';
+import { uid } from './model.js';
 
-// Everything is kept in this browser (localStorage). Export/Import JSON moves it
-// between browsers, teammates, or an AI assistant that updates it from email.
-const KEY = 'freight-integration-tracker:v1';
-export const FILE_APP = 'freight-integration-tracker';
-export const FILE_VERSION = 1;
+const KEY = 'integration-board:v2';
 
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
-    if (saved?.projects) return saved;
+    if (saved && Array.isArray(saved.items) && Array.isArray(saved.phases)) return saved;
   } catch {
-    // Unreadable or blocked storage: start from the samples.
+    /* fall through to sample data */
   }
-  return { projects: sampleProjects(), userName: 'Me', sample: true };
+  return seedState();
 }
 
-function nowStamp() {
-  const d = new Date();
-  return `${today()}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const entry = (state, kind, text) => ({ id: uid('a'), kind, at: new Date().toISOString(), by: state.me || 'Me', text });
+
+function updateItem(state, id, fn) {
+  return { ...state, items: state.items.map((it) => (it.id === id ? fn(it) : it)) };
 }
 
-export function blankProject({ partner, kind, connection, owner, kickoff, sets }) {
-  const milestones = milestoneTemplate(kickoff, uid);
-  return {
-    id: uid('p'),
-    partner, kind, connection, owner, priority: 'Normal',
-    kickoff,
-    targetGoLive: milestones.find((m) => m.name === 'First production load processed').due,
-    phase: 'documents',
-    sets: sets.map((id) => ({ id, status: 'Not started' })),
-    milestones,
-    documents: documentTemplate(kind).map((name) => ({ id: uid('d'), name, status: 'Needed', link: '' })),
-    contacts: owner ? [{ id: uid('c'), name: owner, role: 'Owner', company: 'Our team', email: '', escalate: true }] : [],
-    activity: [],
-    lastActivity: today(),
-    lastEscalated: null,
-  };
-}
-
-/** Checks an imported file and returns its projects, or throws a readable error. */
-export function parseImport(text) {
-  let data;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    throw new Error('That file isn’t valid JSON.');
-  }
-  const projects = Array.isArray(data) ? data : data?.projects;
-  if (!Array.isArray(projects)) throw new Error('No "projects" list found in that file.');
-  for (const p of projects) {
-    for (const field of ['id', 'partner', 'phase', 'sets', 'milestones', 'documents', 'contacts', 'activity']) {
-      if (p[field] === undefined) throw new Error(`Integration "${p.partner ?? p.id ?? '?'}" is missing "${field}".`);
+function reducer(state, action) {
+  switch (action.type) {
+    case 'add': {
+      const it = { ...action.item, id: uid('i'), createdAt: new Date().toISOString(), activity: [entry(state, 'phase', 'Created')] };
+      return { ...state, items: [it, ...state.items] };
     }
+    case 'update':
+      return updateItem(state, action.id, (it) => ({ ...it, ...action.patch }));
+    case 'move': {
+      const names = Object.fromEntries(state.phases.map((p) => [p.id, p.name]));
+      return updateItem(state, action.id, (it) =>
+        it.phase === action.phase
+          ? it
+          : { ...it, phase: action.phase, activity: [...it.activity, entry(state, 'phase', `Moved from ${names[it.phase] ?? it.phase} to ${names[action.phase]}`)] }
+      );
+    }
+    case 'light':
+      return updateItem(state, action.id, (it) =>
+        it.light === action.light ? it : { ...it, light: action.light, activity: [...it.activity, entry(state, 'phase', `Light set to ${action.light}`)] }
+      );
+    case 'note':
+      return updateItem(state, action.id, (it) => ({ ...it, activity: [...it.activity, entry(state, 'note', action.text)] }));
+    case 'deleteNote':
+      return updateItem(state, action.id, (it) => ({ ...it, activity: it.activity.filter((a) => a.id !== action.noteId) }));
+    case 'remove':
+      return { ...state, items: state.items.filter((it) => it.id !== action.id) };
+    case 'phases': {
+      // Items in a removed phase move to the first remaining one.
+      const ids = new Set(action.phases.map((p) => p.id));
+      const first = action.phases[0]?.id;
+      return { ...state, phases: action.phases, items: state.items.map((it) => (ids.has(it.phase) ? it : { ...it, phase: first })) };
+    }
+    case 'me':
+      return { ...state, me: action.me };
+    case 'replace':
+      return action.state;
+    default:
+      return state;
   }
-  return projects;
 }
 
-export function useTracker() {
-  const [state, setState] = useState(load);
-
+export function useStore() {
+  const [state, dispatch] = useReducer(reducer, undefined, load);
   useEffect(() => {
     try {
       localStorage.setItem(KEY, JSON.stringify(state));
     } catch {
-      // Storage full or blocked; changes still work until the page is closed.
+      /* storage full or blocked: keep working in memory */
     }
   }, [state]);
-
-  // Changes a project. `log` (optional) is added to its activity, and any change counts as activity.
-  const update = useCallback((id, change, log) => {
-    setState((s) => ({
-      ...s,
-      projects: s.projects.map((p) => {
-        if (p.id !== id) return p;
-        const next = typeof change === 'function' ? change(p) : { ...p, ...change };
-        const entry = log && { id: uid('a'), at: nowStamp(), author: s.userName || 'Me', source: 'manual', text: log };
-        return { ...next, lastActivity: today(), activity: entry ? [entry, ...next.activity] : next.activity };
-      }),
-    }));
-  }, []);
-
-  const add = useCallback((project) => {
-    setState((s) => ({
-      ...s,
-      projects: [
-        { ...project, activity: [{ id: uid('a'), at: nowStamp(), author: s.userName || 'Me', source: 'manual', text: 'Integration created.' }] },
-        ...s.projects,
-      ],
-    }));
-  }, []);
-
-  const remove = useCallback((id) => setState((s) => ({ ...s, projects: s.projects.filter((p) => p.id !== id) })), []);
-  const replaceAll = useCallback((projects) => setState((s) => ({ ...s, projects, sample: false })), []);
-  const resetSamples = useCallback(() => setState((s) => ({ ...s, projects: sampleProjects(), sample: true })), []);
-  const clearAll = useCallback(() => setState((s) => ({ ...s, projects: [], sample: false })), []);
-  const setUserName = useCallback((userName) => setState((s) => ({ ...s, userName })), []);
-
-  const exportJson = useCallback(
-    () => JSON.stringify({ app: FILE_APP, version: FILE_VERSION, exportedAt: new Date().toISOString(), projects: state.projects }, null, 2),
-    [state.projects]
-  );
-
-  return { ...state, update, add, remove, replaceAll, resetSamples, clearAll, setUserName, exportJson, uid };
+  return [state, dispatch];
 }
+
+export const resetState = () => seedState();

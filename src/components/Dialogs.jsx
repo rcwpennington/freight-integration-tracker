@@ -1,158 +1,235 @@
-import { useState } from 'react';
-import { CONNECTIONS, SETS, SET_IDS, escalationEmail, formatDate, health, phaseName, progress, today, businessDaysBetween } from '../lib/model.js';
-import { blankProject } from '../lib/store.js';
-import { Dialog, HealthPill, SetChips } from './bits.jsx';
-import { sortForBoard } from './Board.jsx';
+import React, { useState } from 'react';
+import { TYPES, TYPE_IDS, SCOPE, WAITING_ON, THREE_PP_TEMPLATE, uid } from '../lib/model.js';
 
-export function ListView({ projects, onOpen }) {
+function Modal({ title, onClose, children }) {
   return (
-    <div className="tablewrap">
-      <table className="table">
-        <thead>
-          <tr>
-            <th>Partner</th><th>Type</th><th>Phase</th><th>Sets</th><th>Progress</th><th>Go-live</th><th>Health</th><th>Last activity</th><th>Owner</th>
-          </tr>
-        </thead>
-        <tbody>
-          {sortForBoard(projects).map((p) => {
-            const h = health(p);
-            const pr = progress(p);
-            const quiet = businessDaysBetween(p.lastActivity, today());
-            return (
-              <tr key={p.id} onClick={() => onOpen(p.id)}>
-                <td><button className="linklike" onClick={(e) => { e.stopPropagation(); onOpen(p.id); }}>{p.partner}</button></td>
-                <td><span className={`kind kind--${p.kind.toLowerCase()}`}>{p.kind}</span> <span className="muted small">{p.connection}</span></td>
-                <td>{phaseName(p.phase)}</td>
-                <td><SetChips sets={p.sets} /></td>
-                <td><div className="bar bar--inline"><span style={{ width: `${pr.pct}%` }} /></div><span className="mono small">{pr.pct}%</span></td>
-                <td className="nowrap">{formatDate(p.targetGoLive)}</td>
-                <td><HealthPill h={h} /></td>
-                <td className="nowrap">{quiet === 0 ? 'Today' : `${quiet} bus. day${quiet === 1 ? '' : 's'} ago`}</td>
-                <td className="nowrap">{p.owner}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      {projects.length === 0 && <p className="muted pad">No integrations match.</p>}
+    <div className="modal-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal" role="dialog" aria-label={title}>
+        <header className="modal-head">
+          <h2>{title}</h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+            ✕
+          </button>
+        </header>
+        {children}
+      </div>
     </div>
   );
 }
 
-export function NewProjectDialog({ onClose, onCreate, defaultOwner }) {
-  const [form, setForm] = useState({ partner: '', kind: 'EDI', connection: 'AS2', owner: defaultOwner, kickoff: today(), sets: [...SET_IDS] });
-  const toggle = (id) => setForm((f) => ({ ...f, sets: f.sets.includes(id) ? f.sets.filter((s) => s !== id) : SET_IDS.filter((s) => s === id || f.sets.includes(s)) }));
+export function NewItemDialog({ phases, me, onAdd, onClose }) {
+  const [f, setF] = useState({ name: '', partner: '', type: 'workstream', phase: phases[0]?.id, scope: [], atlasRef: '', waitingOn: 'Nobody', nextStep: '' });
+  const set = (patch) => setF((x) => ({ ...x, ...patch }));
+  const toggle = (id) => set({ scope: f.scope.includes(id) ? f.scope.filter((s) => s !== id) : [...f.scope, id] });
+
+  const submit = (e) => {
+    e.preventDefault();
+    if (!f.name.trim()) return;
+    onAdd({
+      ...f,
+      name: f.name.trim(),
+      owner: me,
+      light: 'green',
+      devRefs: '',
+      goLive: '',
+      threePP: f.scope.includes('3pp') ? THREE_PP_TEMPLATE() : null,
+    });
+    onClose();
+  };
+
   return (
-    <Dialog title="New integration" onClose={onClose}>
-      <form className="stack pad" onSubmit={(e) => {
-        e.preventDefault();
-        if (!form.partner.trim() || form.sets.length === 0) return;
-        onCreate(blankProject({ ...form, partner: form.partner.trim() }));
-      }}>
-        <label className="field"><span className="field__label">Trading partner</span>
-          <input autoFocus required value={form.partner} onChange={(e) => setForm({ ...form, partner: e.target.value })} placeholder="e.g. Acme Foods" />
+    <Modal title="New item" onClose={onClose}>
+      <form onSubmit={submit} className="form">
+        <label>
+          <span>Name</span>
+          <input autoFocus required value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Acme: 204/214 + 3PP" />
         </label>
-        <div className="grid-2">
-          <label className="field"><span className="field__label">Type</span>
-            <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value, connection: e.target.value === 'API' ? 'REST API' : 'AS2' })}>
-              <option>EDI</option><option>API</option>
+        <div className="form-row">
+          <label>
+            <span>Type</span>
+            <select value={f.type} onChange={(e) => set({ type: e.target.value })}>
+              {TYPE_IDS.map((t) => (
+                <option key={t} value={t}>
+                  {TYPES[t].label}
+                </option>
+              ))}
             </select>
           </label>
-          <label className="field"><span className="field__label">Connection</span>
-            <select value={form.connection} onChange={(e) => setForm({ ...form, connection: e.target.value })}>
-              {CONNECTIONS.map((c) => <option key={c}>{c}</option>)}
-            </select>
-          </label>
-          <label className="field"><span className="field__label">Owner</span>
-            <input value={form.owner} onChange={(e) => setForm({ ...form, owner: e.target.value })} />
-          </label>
-          <label className="field"><span className="field__label">Kickoff date</span>
-            <input type="date" value={form.kickoff} onChange={(e) => setForm({ ...form, kickoff: e.target.value })} />
+          <label>
+            <span>Atlas ticket</span>
+            <input value={f.atlasRef} onChange={(e) => set({ atlasRef: e.target.value.toUpperCase() })} placeholder={`${TYPES[f.type].prefix}-000000`} />
           </label>
         </div>
-        <fieldset className="field">
-          <legend className="field__label">Transaction sets in scope</legend>
-          <div className="checks">
-            {SET_IDS.map((id) => (
-              <label key={id} className="check">
-                <input type="checkbox" checked={form.sets.includes(id)} onChange={() => toggle(id)} />
-                <span><strong>{id}</strong> {SETS[id].name}</span>
-              </label>
+        <div className="form-row">
+          <label>
+            <span>Partner</span>
+            <input value={f.partner} onChange={(e) => set({ partner: e.target.value })} />
+          </label>
+          <label>
+            <span>Phase</span>
+            <select value={f.phase} onChange={(e) => set({ phase: e.target.value })}>
+              {phases.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div>
+          <span className="label">Scope</span>
+          <div className="scope-toggles">
+            {SCOPE.map((s) => (
+              <button key={s.id} type="button" className={`scope-btn ${f.scope.includes(s.id) ? 'on' : ''} ${s.id === '3pp' ? 'is-3pp' : ''}`} onClick={() => toggle(s.id)} title={s.title} aria-pressed={f.scope.includes(s.id)}>
+                {s.label}
+              </button>
             ))}
           </div>
-        </fieldset>
-        <p className="muted small">Starts with the standard milestone plan (about 8 weeks from kickoff to hypercare exit) and the {form.kind} document checklist. You can change any of it afterwards.</p>
-        <div className="row-end">
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn btn--primary" disabled={!form.partner.trim() || form.sets.length === 0}>Create</button>
         </div>
+        <div className="form-row">
+          <label>
+            <span>Waiting on</span>
+            <select value={f.waitingOn} onChange={(e) => set({ waitingOn: e.target.value })}>
+              {WAITING_ON.map((w) => (
+                <option key={w}>{w}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Next step</span>
+            <input value={f.nextStep} onChange={(e) => set({ nextStep: e.target.value })} />
+          </label>
+        </div>
+        <footer className="modal-foot">
+          <button type="button" className="btn ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn primary">
+            Add item
+          </button>
+        </footer>
       </form>
-    </Dialog>
+    </Modal>
   );
 }
 
-export function EscalationDialog({ project, onClose, onSent }) {
-  const draft = escalationEmail(project);
-  const [subject, setSubject] = useState(draft.subject);
-  const [body, setBody] = useState(draft.body);
-  const [copied, setCopied] = useState(false);
-  const to = draft.to.map((c) => c.email).join(',');
-  const mailto = `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+// Rename, reorder, add or remove phases; set your name for notes; move data in and out.
+export function SettingsDialog({ state, dispatch, onClose, onReset }) {
+  const [phases, setPhases] = useState(state.phases);
+  const [me, setMe] = useState(state.me || 'Me');
+  const counts = Object.fromEntries(state.phases.map((p) => [p.id, state.items.filter((i) => i.phase === p.id).length]));
+
+  const move = (i, d) => {
+    const next = [...phases];
+    [next[i], next[i + d]] = [next[i + d], next[i]];
+    setPhases(next);
+  };
+
+  const save = () => {
+    const clean = phases.map((p) => ({ ...p, name: p.name.trim() || 'Untitled' }));
+    dispatch({ type: 'phases', phases: clean });
+    dispatch({ type: 'me', me: me.trim() || 'Me' });
+    onClose();
+  };
+
+  const exportJson = () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `integration-board-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  const importJson = (file) => {
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const data = JSON.parse(r.result);
+        if (!Array.isArray(data.items) || !Array.isArray(data.phases)) throw new Error('not a board file');
+        dispatch({ type: 'replace', state: data });
+        onClose();
+      } catch (err) {
+        alert(`That file couldn't be imported: ${err.message}`);
+      }
+    };
+    r.readAsText(file);
+  };
 
   return (
-    <Dialog title="Escalation email" onClose={onClose} wide>
-      <div className="stack pad">
-        <div className="field">
-          <span className="field__label">To (contacts marked Escalate)</span>
-          {draft.to.length ? (
-            <div className="recips">{draft.to.map((c) => <span key={c.id} className="recip">{c.name} <span className="muted">&lt;{c.email}&gt;</span></span>)}</div>
-          ) : <p className="late small">No contacts are marked Escalate with an email address. Add them on the Contacts tab.</p>}
-        </div>
-        <label className="field"><span className="field__label">Subject</span>
-          <input value={subject} onChange={(e) => setSubject(e.target.value)} />
+    <Modal title="Settings" onClose={onClose}>
+      <div className="form">
+        <label>
+          <span>Your name (shown on notes)</span>
+          <input value={me} onChange={(e) => setMe(e.target.value)} />
         </label>
-        <label className="field"><span className="field__label">Message</span>
-          <textarea rows={14} value={body} onChange={(e) => setBody(e.target.value)} className="mono-area" />
-        </label>
-        <div className="row-end">
-          <button className="btn" onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(`To: ${to}\nSubject: ${subject}\n\n${body}`);
-              setCopied(true);
-            } catch {
-              setCopied(false);
-            }
-          }}>{copied ? 'Copied' : 'Copy'}</button>
-          <a className={`btn btn--primary${draft.to.length ? '' : ' is-disabled'}`} href={draft.to.length ? mailto : undefined}
-            onClick={() => draft.to.length && onSent()}>Open in email app</a>
-        </div>
-        <p className="muted small">Opening it in your email app logs the escalation on this integration. Nothing is sent until you press Send there.</p>
-      </div>
-    </Dialog>
-  );
-}
 
-export function AiDialog({ onClose, onExport, onImport, importError }) {
-  return (
-    <Dialog title="Keep it updated with AI" onClose={onClose} wide>
-      <div className="stack pad prose">
-        <p>
-          An AI assistant with access to your inbox (for example Claude with a Gmail or Outlook connector) can keep this board current
-          on <strong>Monday, Wednesday and Friday</strong> and email the right people when a milestone drags.
-        </p>
-        <ol>
-          <li><strong>Give it the instructions.</strong> Share the <a href="/ai-context.md" target="_blank" rel="noreferrer">AI context file</a> (or paste its contents) and ask it to follow it on a Mon/Wed/Fri schedule.</li>
-          <li><strong>Give it the board.</strong> Export the current data and attach the file, or save it where the assistant can read and write it.</li>
-          <li><strong>Bring its update back.</strong> It returns an updated JSON file. Import it here, and its changes show up marked <span className="tag tag--ai">AI update</span>.</li>
-        </ol>
-        <div className="row">
-          <a className="btn" href="/ai-context.md" target="_blank" rel="noreferrer">Open AI context file</a>
-          <button className="btn" onClick={onExport}>Export board (JSON)</button>
-          <button className="btn btn--primary" onClick={onImport}>Import update…</button>
+        <div>
+          <span className="label">Phases (board columns, left to right)</span>
+          <ul className="phase-list">
+            {phases.map((p, i) => (
+              <li key={p.id}>
+                <input value={p.name} onChange={(e) => setPhases(phases.map((x) => (x.id === p.id ? { ...x, name: e.target.value } : x)))} aria-label={`Phase ${i + 1} name`} />
+                <span className="faint small">{counts[p.id] ?? 0}</span>
+                <button type="button" className="icon-btn" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">
+                  ↑
+                </button>
+                <button type="button" className="icon-btn" disabled={i === phases.length - 1} onClick={() => move(i, 1)} aria-label="Move down">
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  disabled={phases.length === 1}
+                  onClick={() => setPhases(phases.filter((x) => x.id !== p.id))}
+                  aria-label="Remove phase"
+                  title={counts[p.id] ? `Its ${counts[p.id]} item(s) move to the first phase` : 'Remove'}
+                >
+                  ✕
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="btn ghost" onClick={() => setPhases([...phases, { id: uid('p'), name: 'New phase' }])}>
+            + Add phase
+          </button>
         </div>
-        {importError && <p className="late small" role="alert">{importError}</p>}
-        <p className="muted small">Import replaces what’s on this board with the file’s contents, so export first if you want a backup.</p>
+
+        <div>
+          <span className="label">Data</span>
+          <p className="hint">Everything is saved in this browser only. Export to back it up or hand it to someone else.</p>
+          <div className="btn-row">
+            <button type="button" className="btn ghost" onClick={exportJson}>
+              Export JSON
+            </button>
+            <label className="btn ghost file-btn">
+              Import JSON
+              <input type="file" accept="application/json,.json" onChange={(e) => e.target.files[0] && importJson(e.target.files[0])} />
+            </label>
+            <button
+              type="button"
+              className="btn danger-ghost"
+              onClick={() => {
+                if (confirm('Replace everything with the sample data?')) {
+                  onReset();
+                  onClose();
+                }
+              }}
+            >
+              Reset to sample data
+            </button>
+          </div>
+        </div>
+
+        <footer className="modal-foot">
+          <button type="button" className="btn ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="btn primary" onClick={save}>
+            Save
+          </button>
+        </footer>
       </div>
-    </Dialog>
+    </Modal>
   );
 }

@@ -1,155 +1,149 @@
-import { useMemo, useRef, useState } from 'react';
-import { health, today } from './lib/model.js';
-import { parseImport, useTracker } from './lib/store.js';
-import { Board } from './components/Board.jsx';
-import { ProjectPanel } from './components/ProjectPanel.jsx';
-import { AiDialog, EscalationDialog, ListView, NewProjectDialog } from './components/Dialogs.jsx';
+import React, { useMemo, useState } from 'react';
+import { useStore, resetState } from './lib/store.js';
+import { TYPES, TYPE_IDS, LIGHTS, LIGHT_IDS, WAITING_ON } from './lib/model.js';
+import Board from './components/Board.jsx';
+import ListView from './components/ListView.jsx';
+import ItemPanel from './components/ItemPanel.jsx';
+import { NewItemDialog, SettingsDialog } from './components/Dialogs.jsx';
+import { Light } from './components/bits.jsx';
+
+const readView = () => {
+  try {
+    return localStorage.getItem('integration-board:view') || 'board';
+  } catch {
+    return 'board';
+  }
+};
 
 export default function App() {
-  const t = useTracker();
-  const [view, setView] = useState('board');
-  const [query, setQuery] = useState('');
-  const [onlyHot, setOnlyHot] = useState(false);
+  const [state, dispatch] = useStore();
+  const [view, setViewState] = useState(readView);
   const [openId, setOpenId] = useState(null);
-  const [dialog, setDialog] = useState(null); // 'new' | 'ai' | 'escalate'
-  const [importError, setImportError] = useState('');
-  const fileRef = useRef(null);
+  const [dialog, setDialog] = useState(null);
+  const [q, setQ] = useState('');
+  const [type, setType] = useState('all');
+  const [light, setLight] = useState('all');
+  const [waiting, setWaiting] = useState('all');
+  const [only3pp, setOnly3pp] = useState(false);
 
-  const counts = useMemo(() => {
-    const c = { escalate: 0, risk: 0, ok: 0, done: 0 };
-    for (const p of t.projects) c[health(p).level]++;
-    return c;
-  }, [t.projects]);
-
-  const shown = t.projects.filter((p) => {
-    const q = query.trim().toLowerCase();
-    const matches = !q || [p.partner, p.owner, p.connection, p.kind, ...p.sets.map((s) => s.id)].join(' ').toLowerCase().includes(q);
-    const hot = !onlyHot || ['escalate', 'risk'].includes(health(p).level);
-    return matches && hot;
-  });
-  const open = t.projects.find((p) => p.id === openId);
-
-  const download = () => {
-    const blob = new Blob([t.exportJson()], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `integration-board-${today()}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
-
-  const onFile = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const setView = (v) => {
+    setViewState(v);
     try {
-      const projects = parseImport(await file.text());
-      t.replaceAll(projects);
-      setImportError('');
-      setDialog(null);
-    } catch (err) {
-      setImportError(err.message);
-      setDialog('ai');
+      localStorage.setItem('integration-board:view', v);
+    } catch {
+      /* not saved; fine */
     }
   };
 
+  const items = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return state.items.filter(
+      (it) =>
+        (type === 'all' || it.type === type) &&
+        (light === 'all' || it.light === light) &&
+        (waiting === 'all' || it.waitingOn === waiting) &&
+        (!only3pp || it.scope.includes('3pp')) &&
+        (!needle || [it.name, it.partner, it.atlasRef, it.devRefs, it.nextStep].join(' ').toLowerCase().includes(needle))
+    );
+  }, [state.items, q, type, light, waiting, only3pp]);
+
+  const totals = useMemo(() => {
+    const t = { green: 0, yellow: 0, red: 0 };
+    state.items.forEach((it) => t[it.light]++);
+    return t;
+  }, [state.items]);
+
+  const open = state.items.find((it) => it.id === openId);
+  const filtered = type !== 'all' || light !== 'all' || waiting !== 'all' || only3pp || q;
+
   return (
     <div className="app">
-      <header className="top">
-        <div className="top__brand">
+      <header className="topbar">
+        <div className="brand">
           <span className="logo" aria-hidden="true">⇄</span>
           <div>
-            <h1>Integration Board</h1>
-            <p className="muted small">Freight EDI &amp; API onboarding · 204 · 990 · 997 · 214 · 210</p>
+            <h1>EDI Integration Board</h1>
+            <div className="faint small">Projects, workstreams and INCs by phase</div>
           </div>
         </div>
-        <div className="top__actions">
-          <button className="btn" onClick={() => { setImportError(''); setDialog('ai'); }}>
-            <span aria-hidden="true">✦</span> AI updates
+        <div className="summary" aria-label="Lights summary">
+          {LIGHT_IDS.map((l) => (
+            <button key={l} type="button" className={`sum ${light === l ? 'on' : ''}`} onClick={() => setLight(light === l ? 'all' : l)} title={`Show only ${LIGHTS[l].label.toLowerCase()}`}>
+              <Light value={l} /> <b>{totals[l]}</b> <span className="faint">{LIGHTS[l].label}</span>
+            </button>
+          ))}
+        </div>
+        <div className="top-actions">
+          <button type="button" className="btn ghost" onClick={() => setDialog('settings')}>
+            Settings
           </button>
-          <button className="btn btn--primary" onClick={() => setDialog('new')}>+ New integration</button>
+          <button type="button" className="btn primary" onClick={() => setDialog('new')}>
+            + New item
+          </button>
         </div>
       </header>
 
       <div className="toolbar">
-        <div className="summary" role="group" aria-label="Health summary">
-          <button className={`sum sum--escalate${onlyHot ? ' is-active' : ''}`} onClick={() => setOnlyHot((v) => !v)} aria-pressed={onlyHot}
-            title="Show only integrations that need attention">
-            <strong>{counts.escalate}</strong> escalate
+        <div className="seg" role="tablist" aria-label="View">
+          <button type="button" role="tab" aria-selected={view === 'board'} className={view === 'board' ? 'on' : ''} onClick={() => setView('board')}>
+            Board
           </button>
-          <span className="sum sum--risk"><strong>{counts.risk}</strong> at risk</span>
-          <span className="sum sum--ok"><strong>{counts.ok}</strong> on track</span>
-          <span className="sum sum--done"><strong>{counts.done}</strong> live</span>
+          <button type="button" role="tab" aria-selected={view === 'list'} className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>
+            List
+          </button>
         </div>
-        <div className="toolbar__right">
-          <input className="search" type="search" placeholder="Search partner, owner, 214…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search" />
-          <div className="seg seg--view" role="radiogroup" aria-label="View">
-            {['board', 'list'].map((v) => (
-              <button key={v} role="radio" aria-checked={view === v} className={`seg__btn${view === v ? ' is-current is-filled' : ''}`} onClick={() => setView(v)}>
-                {v === 'board' ? 'Board' : 'List'}
-              </button>
-            ))}
-          </div>
-        </div>
+        <input className="search" type="search" placeholder="Search name, partner, ticket…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+        <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Type">
+          <option value="all">All types</option>
+          {TYPE_IDS.map((t) => (
+            <option key={t} value={t}>
+              {TYPES[t].label}s
+            </option>
+          ))}
+        </select>
+        <select value={waiting} onChange={(e) => setWaiting(e.target.value)} aria-label="Waiting on">
+          <option value="all">Waiting on anyone</option>
+          {WAITING_ON.map((w) => (
+            <option key={w} value={w}>
+              Waiting on {w}
+            </option>
+          ))}
+        </select>
+        <label className="check">
+          <input type="checkbox" checked={only3pp} onChange={(e) => setOnly3pp(e.target.checked)} /> 3PP only
+        </label>
+        {filtered && (
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => {
+              setQ('');
+              setType('all');
+              setLight('all');
+              setWaiting('all');
+              setOnly3pp(false);
+            }}
+          >
+            Clear filters
+          </button>
+        )}
+        <span className="spacer" />
+        <span className="faint small">
+          {items.length} of {state.items.length}
+        </span>
       </div>
-
-      {t.sample && (
-        <div className="banner">
-          <span>You’re looking at sample integrations (all fictional). Play with them, or start fresh.</span>
-          <button className="btn btn--sm" onClick={() => window.confirm('Remove all sample integrations?') && t.clearAll()}>Start fresh</button>
-        </div>
-      )}
 
       <main className="main">
         {view === 'board' ? (
-          <Board projects={shown} onOpen={setOpenId} onMove={(id, phase, log) => t.update(id, { phase }, log)} />
+          <Board phases={state.phases} items={items} dispatch={dispatch} onOpen={setOpenId} />
         ) : (
-          <ListView projects={shown} onOpen={setOpenId} />
+          <ListView phases={state.phases} items={items} dispatch={dispatch} onOpen={setOpenId} />
         )}
       </main>
 
-      <footer className="foot">
-        <span>Saved in this browser. Use AI updates → Export to back up or share.</span>
-        <span>
-          <button className="linklike" onClick={() => window.confirm('Replace everything with the sample integrations?') && t.resetSamples()}>Load samples</button>
-          {' · '}Built with React. Made with AI assistance (Claude Code).
-        </span>
-      </footer>
-
-      <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={onFile} />
-
-      {open && (
-        <ProjectPanel
-          project={open}
-          uid={t.uid}
-          onUpdate={t.update}
-          onClose={() => setOpenId(null)}
-          onEscalate={() => setDialog('escalate')}
-          onDelete={() => { t.remove(open.id); setOpenId(null); }}
-        />
-      )}
-      {dialog === 'new' && (
-        <NewProjectDialog
-          defaultOwner={t.userName === 'Me' ? '' : t.userName}
-          onClose={() => setDialog(null)}
-          onCreate={(p) => { t.add(p); setDialog(null); setOpenId(p.id); }}
-        />
-      )}
-      {dialog === 'escalate' && open && (
-        <EscalationDialog
-          project={open}
-          onClose={() => setDialog(null)}
-          onSent={() => t.update(open.id, { lastEscalated: today() }, 'Escalation email drafted and opened in the email app.')}
-        />
-      )}
-      {dialog === 'ai' && (
-        <AiDialog
-          importError={importError}
-          onClose={() => setDialog(null)}
-          onExport={download}
-          onImport={() => fileRef.current?.click()}
-        />
-      )}
+      {open && <ItemPanel item={open} phases={state.phases} dispatch={dispatch} onClose={() => setOpenId(null)} />}
+      {dialog === 'new' && <NewItemDialog phases={state.phases} me={state.me} onAdd={(item) => dispatch({ type: 'add', item })} onClose={() => setDialog(null)} />}
+      {dialog === 'settings' && <SettingsDialog state={state} dispatch={dispatch} onClose={() => setDialog(null)} onReset={() => dispatch({ type: 'replace', state: resetState() })} />}
     </div>
   );
 }

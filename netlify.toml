@@ -4,9 +4,3 @@
 
 [build.environment]
   NODE_VERSION = "20"
-
-# Show the AI context file as readable text in the browser instead of downloading it.
-[[headers]]
-  for = "/ai-context.md"
-  [headers.values]
-    Content-Type = "text/plain; charset=utf-8"

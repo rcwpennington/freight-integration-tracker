@@ -1,104 +1,94 @@
-import { useState } from 'react';
-import { PHASES, formatDate, health, phaseName, progress } from '../lib/model.js';
-import { HealthPill, SetChips } from './bits.jsx';
+import React, { useState } from 'react';
+import { Light, TypeTag, ScopeChips, QuickNote } from './bits.jsx';
+import { ago, lastNote } from '../lib/model.js';
 
-const SEVERITY = { escalate: 0, risk: 1, ok: 2, done: 3 };
-
-export function sortForBoard(projects) {
-  return [...projects].sort((a, b) => {
-    const ha = health(a), hb = health(b);
-    return SEVERITY[ha.level] - SEVERITY[hb.level] || (a.targetGoLive || '').localeCompare(b.targetGoLive || '');
-  });
-}
-
-function Card({ project, onOpen, onDragStart }) {
-  const h = health(project);
-  const pr = progress(project);
-  return (
-    <li
-      className={`card card--${h.level}`}
-      draggable
-      onDragStart={(e) => {
-        e.dataTransfer.setData('text/plain', project.id);
-        e.dataTransfer.effectAllowed = 'move';
-        onDragStart(project.id);
-      }}
-    >
-      <button className="card__open" onClick={() => onOpen(project.id)} aria-label={`Open ${project.partner}`}>
-        <div className="card__top">
-          <span className={`kind kind--${project.kind.toLowerCase()}`}>{project.kind}</span>
-          <span className="card__conn">{project.connection}</span>
-          {project.priority === 'High' && <span className="prio" title="High priority">▲ High</span>}
-        </div>
-        <h3 className="card__title">{project.partner}</h3>
-        <SetChips sets={project.sets} />
-        <div className="bar" aria-label={`${pr.done} of ${pr.total} milestones done`}>
-          <span style={{ width: `${pr.pct}%` }} />
-        </div>
-        <div className="card__foot">
-          <HealthPill h={h} />
-          <span className="card__date" title="Target go-live">Go-live {formatDate(project.targetGoLive)}</span>
-        </div>
-        {h.level === 'escalate' || h.level === 'risk' ? <p className="card__why">{h.reasons[0]}</p> : null}
-        <div className="card__owner">
-          <span className="avatar" aria-hidden="true">{initials(project.owner)}</span>
-          {project.owner || 'Unassigned'}
-        </div>
-      </button>
-    </li>
-  );
-}
-
-export function initials(name = '') {
-  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
-}
-
-export function Board({ projects, onOpen, onMove }) {
-  const [dragging, setDragging] = useState(null);
+// One column per phase. Drag a card to another column to change its phase.
+export default function Board({ phases, items, dispatch, onOpen }) {
   const [over, setOver] = useState(null);
+  const [dragId, setDragId] = useState(null);
 
   return (
-    <div className="board" role="list" aria-label="Integration board">
-      {PHASES.map((phase) => {
-        const items = sortForBoard(projects.filter((p) => p.phase === phase.id));
-        const hot = items.filter((p) => health(p).level === 'escalate').length;
+    <div className="board">
+      {phases.map((p) => {
+        const inPhase = items.filter((it) => it.phase === p.id);
+        const reds = inPhase.filter((it) => it.light === 'red').length;
         return (
           <section
-            key={phase.id}
-            role="listitem"
-            className={`column${over === phase.id ? ' is-over' : ''}`}
-            aria-label={`${phase.name}: ${items.length}`}
+            key={p.id}
+            className={`column ${over === p.id ? 'drop' : ''}`}
             onDragOver={(e) => {
-              if (!dragging) return;
               e.preventDefault();
-              setOver(phase.id);
+              setOver(p.id);
             }}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget)) setOver(null);
-            }}
+            onDragLeave={() => setOver((o) => (o === p.id ? null : o))}
             onDrop={(e) => {
               e.preventDefault();
-              const id = e.dataTransfer.getData('text/plain') || dragging;
+              const id = e.dataTransfer.getData('text/plain') || dragId;
+              if (id) dispatch({ type: 'move', id, phase: p.id });
               setOver(null);
-              setDragging(null);
-              const p = projects.find((x) => x.id === id);
-              if (p && p.phase !== phase.id) onMove(id, phase.id, `Moved from ${phaseName(p.phase)} to ${phase.name}.`);
+              setDragId(null);
             }}
           >
-            <header className="column__head">
-              <h2>{phase.name}</h2>
-              <span className="column__count">{items.length}</span>
-              {hot > 0 && <span className="column__hot" title={`${hot} need escalation`}>{hot} ⚑</span>}
+            <header className="column-head">
+              <span className="column-name">{p.name}</span>
+              <span className="count">{inPhase.length}</span>
+              {reds > 0 && <span className="red-count" title={`${reds} blocked`}>{reds} blocked</span>}
             </header>
-            <ul className="column__cards" onDragEnd={() => { setDragging(null); setOver(null); }}>
-              {items.map((p) => (
-                <Card key={p.id} project={p} onOpen={onOpen} onDragStart={setDragging} />
+            <div className="cards">
+              {inPhase.map((it) => (
+                <Card
+                  key={it.id}
+                  item={it}
+                  dispatch={dispatch}
+                  onOpen={onOpen}
+                  dragging={dragId === it.id}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData('text/plain', it.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                    setDragId(it.id);
+                  }}
+                  onDragEnd={() => {
+                    setDragId(null);
+                    setOver(null);
+                  }}
+                />
               ))}
-              {items.length === 0 && <li className="column__empty">Drop a card here</li>}
-            </ul>
+              {inPhase.length === 0 && <div className="empty-col">Nothing here</div>}
+            </div>
           </section>
         );
       })}
     </div>
+  );
+}
+
+function Card({ item, dispatch, onOpen, dragging, onDragStart, onDragEnd }) {
+  const last = lastNote(item);
+  return (
+    <article
+      className={`card light-edge-${item.light} ${dragging ? 'dragging' : ''}`}
+      draggable
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onClick={() => onOpen(item.id)}
+      tabIndex={0}
+      onKeyDown={(e) => e.key === 'Enter' && onOpen(item.id)}
+    >
+      <div className="card-top">
+        <Light value={item.light} />
+        <TypeTag type={item.type} />
+        {item.atlasRef && <span className="ref">{item.atlasRef}</span>}
+        <span className="spacer" />
+        <QuickNote item={item} onSave={(text) => dispatch({ type: 'note', id: item.id, text })} />
+      </div>
+      <div className="card-name">{item.name}</div>
+      <ScopeChips scope={item.scope} />
+      {item.nextStep && <div className="card-next">{item.nextStep}</div>}
+      <div className="card-foot">
+        {item.waitingOn !== 'Nobody' && <span className="waiting">Waiting on {item.waitingOn}</span>}
+        <span className="spacer" />
+        {last && <span className="faint" title={last.text}>Note {ago(last.at)}</span>}
+      </div>
+    </article>
   );
 }
