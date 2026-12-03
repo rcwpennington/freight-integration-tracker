@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LightPicker, TypeTag, ScopeChips, QuickNote } from './bits.jsx';
+import { LightPicker, TypeTag, SetChips, QuickNote } from './bits.jsx';
 import { ago, lastNote, LIGHT_IDS } from '../lib/model.js';
 
 const SORTS = {
@@ -32,7 +32,7 @@ export default function ListView({ phases, items, dispatch, onOpen }) {
             <Th id="light">Light</Th>
             <Th id="name">Item</Th>
             <Th id="phase">Phase</Th>
-            <th>Scope</th>
+            <th>Transaction sets</th>
             <th>Waiting on</th>
             <th>Next step</th>
             <Th id="updated">Last note</Th>
@@ -64,7 +64,7 @@ export default function ListView({ phases, items, dispatch, onOpen }) {
                   </select>
                 </td>
                 <td>
-                  <ScopeChips scope={it.scope} />
+                  <SetChips sets={it.sets} onCycle={(setId, status) => dispatch({ type: 'setStatus', id: it.id, setId, status })} />
                 </td>
                 <td className={it.waitingOn === 'Nobody' ? 'faint' : ''}>{it.waitingOn === 'Nobody' ? '—' : it.waitingOn}</td>
                 <td className="next-cell">{it.nextStep || <span className="faint">—</span>}</td>

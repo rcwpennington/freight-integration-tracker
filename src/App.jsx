@@ -15,10 +15,23 @@ const readView = () => {
   }
 };
 
+// A link like #WKS-100107 (or #WKS-100107/Documents) opens that item.
+const readHash = () => {
+  const [ref, tab] = decodeURIComponent(window.location.hash.slice(1)).split('/');
+  return { ref, tab };
+};
+const findByRef = (items, ref) => ref && items.find((it) => it.atlasRef === ref || it.id === ref);
+
 export default function App() {
   const [state, dispatch] = useStore();
   const [view, setViewState] = useState(readView);
-  const [openId, setOpenId] = useState(null);
+  const [link] = useState(readHash);
+  const [openId, setOpenIdState] = useState(() => findByRef(state.items, link.ref)?.id ?? null);
+  const setOpenId = (id) => {
+    setOpenIdState(id);
+    const it = id && state.items.find((x) => x.id === id);
+    history.replaceState(null, '', it ? `#${encodeURIComponent(it.atlasRef || it.id)}` : window.location.pathname + window.location.search);
+  };
   const [dialog, setDialog] = useState(null);
   const [q, setQ] = useState('');
   const [type, setType] = useState('all');
@@ -42,7 +55,7 @@ export default function App() {
         (type === 'all' || it.type === type) &&
         (light === 'all' || it.light === light) &&
         (waiting === 'all' || it.waitingOn === waiting) &&
-        (!only3pp || it.scope.includes('3pp')) &&
+        (!only3pp || it.sets.some((s) => s.id === '3pp')) &&
         (!needle || [it.name, it.partner, it.atlasRef, it.devRefs, it.nextStep].join(' ').toLowerCase().includes(needle))
     );
   }, [state.items, q, type, light, waiting, only3pp]);
@@ -141,7 +154,7 @@ export default function App() {
         )}
       </main>
 
-      {open && <ItemPanel item={open} phases={state.phases} dispatch={dispatch} onClose={() => setOpenId(null)} />}
+      {open && <ItemPanel key={open.id} item={open} phases={state.phases} dispatch={dispatch} onClose={() => setOpenId(null)} initialTab={open.id === findByRef(state.items, link.ref)?.id && link.tab ? link.tab : 'Overview'} />}
       {dialog === 'new' && <NewItemDialog phases={state.phases} me={state.me} onAdd={(item) => dispatch({ type: 'add', item })} onClose={() => setDialog(null)} />}
       {dialog === 'settings' && <SettingsDialog state={state} dispatch={dispatch} onClose={() => setDialog(null)} onReset={() => dispatch({ type: 'replace', state: resetState() })} />}
     </div>
