@@ -178,7 +178,10 @@ button.chip:hover { box-shadow: 0 0 0 2px var(--primary-soft), 0 0 0 3px var(--p
 .card-next { font-size: 12.5px; color: var(--text-dim); background: var(--surface-2); padding: 6px 8px; border-radius: 6px; }
 .card-foot { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .card-foot .faint { white-space: nowrap; }
-.waiting { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.waiting { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.owner { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--text-dim); }
+.owner-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.avatar { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--primary-soft); color: var(--primary); font-size: 10px; font-weight: 700; flex: none; }
 .waiting { font-weight: 600; color: var(--text-dim); }
 .waiting::before { content: '⏳ '; font-size: 11px; }
 

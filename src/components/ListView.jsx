@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { LightPicker, TypeTag, SetChips, QuickNote } from './bits.jsx';
+import { LightPicker, TypeTag, SetChips, QuickNote, Owner } from './bits.jsx';
 import { ago, lastNote, LIGHT_IDS } from '../lib/model.js';
 
 const SORTS = {
   phase: (phases) => (a, b) => phases.findIndex((p) => p.id === a.phase) - phases.findIndex((p) => p.id === b.phase),
   light: () => (a, b) => LIGHT_IDS.indexOf(b.light) - LIGHT_IDS.indexOf(a.light),
   name: () => (a, b) => a.name.localeCompare(b.name),
+  owner: () => (a, b) => (a.owner || '').localeCompare(b.owner || ''),
   updated: () => (a, b) => (lastAt(b) || '').localeCompare(lastAt(a) || ''),
 };
 const lastAt = (it) => it.activity[it.activity.length - 1]?.at;
@@ -32,6 +33,7 @@ export default function ListView({ phases, items, dispatch, onOpen }) {
             <Th id="light">Light</Th>
             <Th id="name">Item</Th>
             <Th id="phase">Phase</Th>
+            <Th id="owner">Owner</Th>
             <th>Transaction sets</th>
             <th>Waiting on</th>
             <th>Next step</th>
@@ -64,6 +66,9 @@ export default function ListView({ phases, items, dispatch, onOpen }) {
                   </select>
                 </td>
                 <td>
+                  <Owner name={it.owner} />
+                </td>
+                <td>
                   <SetChips sets={it.sets} onCycle={(setId, status) => dispatch({ type: 'setStatus', id: it.id, setId, status })} />
                 </td>
                 <td className={it.waitingOn === 'Nobody' ? 'faint' : ''}>{it.waitingOn === 'Nobody' ? '—' : it.waitingOn}</td>
@@ -77,7 +82,7 @@ export default function ListView({ phases, items, dispatch, onOpen }) {
           })}
           {rows.length === 0 && (
             <tr>
-              <td colSpan={8} className="empty-col">
+              <td colSpan={9} className="empty-col">
                 Nothing matches these filters
               </td>
             </tr>

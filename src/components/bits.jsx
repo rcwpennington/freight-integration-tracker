@@ -40,6 +40,18 @@ export function LightPicker({ value, onChange, withLabels = false }) {
   );
 }
 
+// Owner as initials in a circle, with the name beside it.
+export function Owner({ name, showName = true }) {
+  const n = name || 'Unassigned';
+  const initials = n === 'Unassigned' ? '?' : n.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+  return (
+    <span className="owner" title={`Owner: ${n}`}>
+      <span className="avatar">{initials}</span>
+      {showName && <span className="owner-name">{n}</span>}
+    </span>
+  );
+}
+
 export function TypeTag({ type }) {
   return <span className={`type-tag type-${type}`}>{TYPES[type]?.label ?? type}</span>;
 }

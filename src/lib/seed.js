@@ -60,6 +60,7 @@ export function seedState() {
       }),
       item({
         name: 'Ridgeway Audit: 210 + 3PP',
+        owner: 'Taylor Brooks',
         partner: 'Ridgeway Audit',
         type: 'workstream',
         phase: 'testing',
@@ -101,6 +102,7 @@ export function seedState() {
       }),
       item({
         name: 'Unmapped customer ID on tender',
+        owner: 'Taylor Brooks',
         partner: 'Summit Beverage',
         type: 'incident',
         phase: 'mapping',
@@ -128,6 +130,7 @@ export function seedState() {
       }),
       item({
         name: 'Lakeshore Paper: full EDI',
+        owner: 'Casey Nguyen',
         partner: 'Lakeshore Paper',
         type: 'project',
         phase: 'training',
@@ -152,6 +155,7 @@ export function seedState() {
       }),
       item({
         name: 'Granite Supply: 204/214',
+        owner: 'Casey Nguyen',
         partner: 'Granite Supply',
         type: 'workstream',
         phase: 'live',

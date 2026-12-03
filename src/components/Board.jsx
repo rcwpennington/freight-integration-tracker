@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LightPill, TypeTag, SetChips, PhaseTrack, QuickNote } from './bits.jsx';
+import { LightPill, TypeTag, SetChips, PhaseTrack, QuickNote, Owner } from './bits.jsx';
 import { ago, lastNote } from '../lib/model.js';
 
 // One column per phase. Drag a card to another column to change its phase.
@@ -86,8 +86,9 @@ function Card({ item, phases, dispatch, onOpen, dragging, onDragStart, onDragEnd
       <PhaseTrack phases={phases} current={item.phase} />
       <SetChips sets={item.sets} onCycle={(setId, status) => dispatch({ type: 'setStatus', id: item.id, setId, status })} />
       {item.nextStep && <div className="card-next">{item.nextStep}</div>}
+      {item.waitingOn !== 'Nobody' && <div className="waiting">Waiting on {item.waitingOn}</div>}
       <div className="card-foot">
-        {item.waitingOn !== 'Nobody' && <span className="waiting">Waiting on {item.waitingOn}</span>}
+        <Owner name={item.owner} />
         <span className="spacer" />
         {last && <span className="faint" title={last.text}>Note {ago(last.at)}</span>}
       </div>
